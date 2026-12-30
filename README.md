@@ -39,8 +39,12 @@ Measured on a harder dataset with overlapping faults, 15% of fault alarms lost a
 |---|---|---|---|
 | Rules | **28** | - | 2 |
 | Agent (`qwen3.5:4b`) | 24 | 4 | 2 |
+| Rules, new network | **30** | - | 0 |
+| Agent, new network, after the fix below | 26 | 1 | 3 |
 
-**The agent does not beat the rules**, so rules make the decisions and the agent gathers evidence and writes the explanation. Five of its six failures show the same loop, set off by a misleading tool error message. The [evaluation write-up](lessons/06-evaluation.md) covers the method, the failures and the limits, and [every answer is saved](evidence/agent_answers.jsonl).
+**The agent does not beat the rules**, so rules make the decisions and the agent gathers evidence and writes the explanation.
+
+In the first run, five of the agent's six failures showed the same loop, set off by a misleading tool error message. With a clearer message the loop went from 8 of 18 cell questions to none on a new network. The score itself is not proven better, and a different weakness remains: the agent sometimes blames an unrelated alarm nearby. The [evaluation write-up](lessons/06-evaluation.md) covers the method, the failures and the limits, and [every answer is saved](evidence/).
 
 ## Run it
 
