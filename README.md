@@ -133,3 +133,7 @@ Runbooks and alarm text are untrusted input. One hidden sentence in either made 
 - Only four fault types are known: power failure, fiber cut, congestion and interference.
 - A noisy fault can close and reopen under a new incident number.
 - Actions are simulated.
+
+## License
+
+[MIT](LICENSE)
