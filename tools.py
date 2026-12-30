@@ -74,6 +74,9 @@ def silent_sites(at, recent=timedelta(0)):
 
 def _window(start, end):
     a, b = _time(start), _time(end)
+    if a == NOW:  # it was now or later, and _time() cut it back
+        raise ValueError(f"there is no data after {NOW:{FMT}}, the current time. Use an earlier start, "
+                         f"such as {NOW - timedelta(hours=4):{FMT}}.")
     if not timedelta(0) < b - a <= timedelta(hours=24):
         raise ValueError("end must be after start, and at most 24 hours later.")
     return a, b

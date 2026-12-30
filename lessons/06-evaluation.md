@@ -80,9 +80,33 @@ From the model's side the end *was* after the start. It cannot learn anything fr
 | without this loop | 10 of 10 |
 | with it (4 or more KPI calls) | 3 of 8 |
 
-The message should say: "there is no data after 20:28, ask for an earlier start". The fix is **not** in the scored code. Changing it now and scoring the same questions again would be tuning on the test. The right order is: fix it, then score on a new network.
-
 **An error message is part of the prompt.** For an agent, that is the lesson of this whole part.
+
+### The fix, scored on a new network
+
+The scores above are from before the fix. The tool now says "there is no data after 2026-06-20 20:28, the current time. Use an earlier start, such as 2026-06-20 16:28." Scoring the same 30 questions again would be tuning on the test, so I committed the fix and then asked 30 questions about a newly generated network (`--seed 2027`).
+
+| | Before, seed 42 | After, seed 2027 |
+|---|---|---|
+| Cell questions with the loop | 8 of 18 | **0 of 18** |
+| Answers sent back by the guardrails | 12 | 3 |
+| Agent correct | 24 of 30 | 26 of 30 (95% interval 70 to 95%) |
+| Agent correct, cell questions only | 13 of 18 | 14 of 18 |
+| Agent flagged / wrong | 4 / 2 | 1 / 3 |
+| Rules correct | 28 of 30 | 30 of 30 |
+
+**The loop is gone.** The model still asked for data from "now" on in 8 of the 30 questions, and each time it moved on after one or two errors.
+
+**The score is not proven better.** It rose by two, on a network that is also easier for the rules. The intervals overlap widely.
+
+**Wrong answers went from two to three, and they share a new pattern: the agent blames the nearest alarm.**
+
+- DHK-014-1 had uplink interference. The agent blamed a ten-minute mains alarm at the site, although the site never went down.
+- DHK-005-1 and DHK-007-1 were healthy. The agent reported a real outage at a neighbouring site one hop further from the core, which does not explain a complaint about these cells.
+
+The guardrails let all three through, because every site, time and alarm in them is real. They check that the evidence exists, not that it explains the symptom. A check for that is the next fix, and it needs another new network to score.
+
+The one flagged answer (DHK-021-2) described the interference correctly but cited no runbook.
 
 ## 6. Do not trust the grade either
 
@@ -100,7 +124,8 @@ Not detection: rules are faster, cheaper and better here. The agent did solve on
 ## Limits
 
 - The same author wrote the data, the rules and the runbooks. Real networks will be harder.
-- 30 questions, one model, one run. Another run could give a slightly different score.
+- 30 questions per network, one model, one run each. Another run could give a slightly different score.
+- Before and after the fix were scored on different networks, so that table is not a strict comparison.
 - Only four fault types.
 
 ## Reproduce it
@@ -110,10 +135,11 @@ python generate.py --hard
 python detect.py --replay --eval --hard
 python score.py baseline.py --eval --hard
 python evaluate.py --report      # grade the saved answers, no model needed
+python evaluate.py --report --seed 2027    # the same for the network used after the fix
 python evaluate.py --agent       # ask again: first delete evidence/agent_answers.jsonl. Over an hour
 ```
 
-Every answer is in [evidence/agent_answers.jsonl](../evidence/agent_answers.jsonl).
+Every answer is saved: [before the fix](../evidence/agent_answers.jsonl) (code at commit `5566b3d`) and [after it](../evidence/agent_answers_seed2027.jsonl).
 
 ## Vocabulary
 
