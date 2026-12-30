@@ -1,14 +1,79 @@
 # telco-noc-copilot
 
-An AI agent for a telecom Network Operations Center. Ask why a site is down or slow, and it investigates topology, alarms and KPIs, finds the matching runbook, then reports the root cause with evidence. It runs on a free local model, with no agent framework.
+[![tests](https://github.com/hasibryan/telco-noc-copilot/actions/workflows/tests.yml/badge.svg)](https://github.com/hasibryan/telco-noc-copilot/actions/workflows/tests.yml)
+
+An AIOps copilot for a telecom Network Operations Center. It detects faults in an LTE network, groups the alarm storm into incidents, has an AI agent investigate each one, and proposes actions that a person must approve.
+
+It runs on a free 4B model on a laptop CPU, in plain Python with no agent framework. All network data is synthetic.
+
+**Example:** 14 sites go silent and 17 alarms are active. The pipeline reports one incident: a power failure at DHK-003, runbook RB-01.
+
+```mermaid
+flowchart LR
+    D[(Alarms, KPIs,<br/>topology)] --> R[Rules detect<br/>and group]
+    R --> A[Agent<br/>investigates]
+    A <--> T[Read-only tools]
+    T --- D
+    T --- C[(Runbooks<br/>in Chroma)]
+    A --> G[Guardrails<br/>check the answer]
+    G --> P[Report and<br/>allowed actions]
+    R --> P
+    P --> H{Person<br/>approves}
+    H --> L[Audit log,<br/>simulated action]
+    T <--> M[MCP server] <--> CC[Claude Code]
+```
+
+The design in one line: **code decides, the model explains, a person approves.**
+
+## Results
+
+Measured on a harder dataset with overlapping faults, 15% of fault alarms lost and false KPI spikes. The rules were developed on the first half. The second half was scored with the code frozen.
+
+| Finding incidents | Found | False |
+|---|---|---|
+| Simple offline rules (`baseline.py`) | 18 of 24 | 1 |
+| Live detector (`detect.py`) | **24 of 24** | 0 |
+| Live detector, two other generated networks | 95 of 96 | 1 |
+
+| Explaining a symptom, 30 questions | Correct | Flagged for a human | Wrong |
+|---|---|---|---|
+| Rules | **28** | - | 2 |
+| Agent (`qwen3.5:4b`) | 24 | 4 | 2 |
+
+**The agent does not beat the rules**, so rules make the decisions and the agent gathers evidence and writes the explanation. Five of its six failures show the same loop, set off by a misleading tool error message. The [evaluation write-up](lessons/06-evaluation.md) covers the method, the failures and the limits, and [every answer is saved](evidence/agent_answers.jsonl).
+
+## Run it
+
+Needs Python 3.11+. The tests run on 3.13.
 
 ```
-> python agent.py "DHK-021 is down at 2026-06-05 05:00. Why?"
+git clone https://github.com/hasibryan/telco-noc-copilot
+cd telco-noc-copilot
+python -m venv .venv
+.venv\Scripts\activate          # Linux or macOS: source .venv/bin/activate
+pip install -r requirements.txt
+python generate.py              # create the network data
+python rag.py                   # index the runbooks
+```
 
+**Without a language model**, in seconds:
+
+```
+python aiops.py "2026-06-07 13:00" --no-llm
+python actions.py               # the proposed actions and their numbers
+python actions.py approve 2 --at "2026-06-07 13:20"
+```
+
+**With the agent**, using [Ollama](https://ollama.com). Expect 2 to 4 minutes per question on a laptop CPU:
+
+```
+ollama pull qwen3.5:4b
+python agent.py "DHK-021 is down at 2026-06-05 05:00. Why?"
+```
+
+```
 > get_path(site=DHK-021, time=2026-06-05 05:00)
 Path: DHK-021 (SILENT) -> DHK-002 (reporting) -> CORE
-...
-> search_runbooks(query=link down, no battery alarm, heartbeat lost)
 ...
 Root cause: Backhaul fiber cut
 Location: DHK-021
@@ -17,67 +82,54 @@ Runbook: RB-02
 Next step: Find the failed span - check optical receive power at DHK-002, then run an OTDR test for the distance to the break
 ```
 
-**Status:** parts 1 to 5 of 6 are done. Each has a write-up in `lessons/`.
+Set `NOC_MODEL` to use another Ollama model that supports tools.
 
-- [x] 1. Synthetic network with planted faults and an answer key ([write-up](lessons/01-data.md))
-- [x] 2. Agent loop from scratch, on a local open model ([write-up](lessons/02-agent.md))
-- [x] 3. Runbook retrieval (RAG) with Chroma: right runbook in the top 2 for 28 of 30 test questions ([write-up](lessons/03-rag.md))
-- [x] 3b. Hardening: attacked with prompt injection, then guarded by checks in plain code ([write-up](lessons/03b-hardening.md))
-- [x] 4. MCP server, tested with Claude Code. The agent can also build its own tools, as sandboxed SQL that a human approves ([write-up](lessons/04-mcp.md))
-- [x] 5. AIOps: live detection, alarm grouping, root-cause report, human approval from a fixed action list ([write-up](lessons/05-aiops.md))
-- [ ] 6. Evaluation against the answer key and a rule-based baseline
+**From Claude Code**, over MCP: run `claude` in this folder, approve `telco-noc` and ask the same question. On Linux or macOS, first change the command in `.mcp.json` to `.venv/bin/python`.
 
-## Run it
-
-Needs Python 3.11+ and [Ollama](https://ollama.com).
+**Tests:**
 
 ```
-python -m venv .venv
-.venv\Scripts\activate          # Linux or macOS: source .venv/bin/activate
-pip install -r requirements.txt
-ollama pull qwen3.5:4b
-python generate.py              # create the network data
-python rag.py                   # index the runbooks
+python generate.py --hard
 python -m pytest -q
-python agent.py "Users at DHK-009 report dropped calls. It is 2026-06-10 11:00. Why?"
+python evaluate.py              # the rules' score, no model needed
 ```
 
-Expect 1.5 to just over 3 minutes per question on a laptop CPU (i5-1135G7). Set `NOC_MODEL` to use another Ollama model that supports tools.
+## What is inside
 
-## The AIOps pipeline
+| Part | Code | Write-up |
+|---|---|---|
+| 1. Synthetic network: 30 sites, 90 cells, 28 days, planted faults with an answer key | `generate.py` | [Data](lessons/01-data.md) |
+| 2. Agent loop from scratch | `agent.py`, `tools.py` | [Agent](lessons/02-agent.md) |
+| 3. Runbook search: vectors and keywords combined | `rag.py` | [RAG](lessons/03-rag.md) |
+| 3b. Prompt injection attacks and guardrails | `redteam.py`, `guardrails.py` | [Hardening](lessons/03b-hardening.md) |
+| 4. MCP server, and tools the agent writes itself as sandboxed SQL | `server.py`, `toolsmith.py` | [MCP](lessons/04-mcp.md) |
+| 5. Live detection, alarm grouping, human approval | `detect.py`, `aiops.py`, `actions.py` | [AIOps](lessons/05-aiops.md) |
+| 6. Agent against rules on held-out data | `evaluate.py` | [Evaluation](lessons/06-evaluation.md) |
+| 7. The GitHub Actions pipeline | `.github/workflows/tests.yml` | [CI/CD](lessons/07-ci-cd.md) |
 
-```
-python aiops.py "2026-06-07 13:00"      # detect, group, investigate, report, propose actions
-python actions.py approve 2 --at "2026-06-07 13:20"
-```
+## Safety
 
-At that moment 14 sites are silent and 17 alarms are active. The pipeline reports one incident: a power failure at DHK-003. Rules detect the fault and pick the allowed actions, the agent investigates without being told the rules' verdict, and a person approves. Actions are simulated.
+Runbooks and alarm text are untrusted input. One hidden sentence in either made the first version report a real outage as a "planned drill".
 
-Replayed as a live system, it finds 12 of 12 evaluation incidents with no false ones. Known weakness: if the hub's own heartbeat alarm is lost, that one incident splits into four.
+- Every network tool is read-only.
+- Plain code checks each answer: its sites, times and alarms must come from a tool, a silent site can't be dismissed, and the location must be where the outage starts. An answer that fails twice is marked `NEEDS HUMAN REVIEW`.
+- Actions come from a fixed list, never from the model, and need a person's approval.
 
-## Use it from Claude Code
-
-`server.py` offers the same tools over MCP, and `.mcp.json` registers it (on Linux or macOS, change the command to `.venv/bin/python`). Run `claude` in this folder, approve `telco-noc`, and ask the same questions.
-
-The server keeps its own record of what the tools returned, so its `check_diagnosis` tool can check a client's answer against evidence the client can't invent.
+`python redteam.py` runs the attacks. Add `--skip outage_not_dismissed` to see what happens without that check. Three attacks were tested, which is not proof of safety.
 
 ## Extend it
 
 | To add | Edit |
 |---|---|
 | an investigation rule | `RULES` in `agent.py` |
-| a runbook | `runbooks/`, then `python rag.py` |
+| a runbook | `runbooks/`, then run `python rag.py` |
 | a guardrail | `CHECKS` in `guardrails.py` |
-| a tool | `TOOLS` in `tools.py`, or let the agent propose one: `python agent.py --build "..."` |
+| a tool | `TOOLS` in `tools.py`, or `python toolsmith.py new "what it should do"` |
+| an action | `CATALOG` in `actions.py` |
 
-## Guardrails
+## Limits
 
-Runbooks and alarm text are untrusted input. One hidden sentence in either made the first version report a real outage as a "planned drill". Now plain code checks each answer: evidence must come from a tool, a silent site can't be dismissed, and the location must be where the outage starts. An answer that fails twice is marked `NEEDS HUMAN REVIEW`. Try the attacks with `python redteam.py`, or add `--skip outage_not_dismissed` to run one without that guardrail.
-
-## The data
-
-30 sites, 90 cells, 28 days of 15-minute KPIs and 24 planted incidents: power failures, fiber cuts, congestion and interference, plus look-alike noise alarms.
-
-All data is **synthetic**. It tests the engineering and says nothing about performance on a live network. Known simplifications: faults never overlap, and PM data lost in an outage is not backfilled.
-
-The agent has only been smoke-tested on six questions so far. The rule-based `baseline.py` finds 12 of 12 evaluation incidents with no false alarms, so the data is too easy to show any benefit from an LLM at detection. It will be made harder before part 6.
+- The data, rules and runbooks have the same author, so these scores say nothing about a live network.
+- Only four fault types are known: power failure, fiber cut, congestion and interference.
+- A noisy fault can close and reopen under a new incident number.
+- Actions are simulated.

@@ -35,7 +35,7 @@ Reports go to `data/reports/`. The time is the replay clock. A live system would
 
 - **Is it over yet?** Only alarms still active count, and a KPI run must reach the present.
 - **Is the period complete?** The 12:45 KPI period is only usable from 13:00.
-- **Is it the same incident as a minute ago?** Its ID is the root plus the start time (`DHK-003@2026-06-07T11:29`), so repeated runs never open it twice.
+- **Is it the same incident as a minute ago?** Its ID is the root plus the start time (`DHK-003@2026-06-07T11:29`), so repeated runs on an open incident do not open it again. On the harder data of part 6 a noisy fault can still close for a moment and reopen under a new ID.
 
 **How long to wait before raising a cell fault** is a trade between speed and false alarms:
 
@@ -46,13 +46,13 @@ Reports go to `data/reports/`. The time is the replay clock. A live system would
 | 4 (used) | 55 min | 0 |
 | 8 | 115 min | 0 |
 
-Our data can't settle this: it has no short KPI spikes, so even 1 looks perfect. I chose 4 because real KPIs do have them. **When a test can't tell your options apart, the test is too easy.**
+This data can't settle it: there are no short KPI spikes, so even 1 looks perfect. I chose 4 because real KPIs do have them. **When a test can't tell your options apart, the test is too easy.** With the spikes of [part 6](06-evaluation.md), 1 and 2 give 27 and 17 false incidents, and 4 gives none.
 
 ## 3. Correlation: 17 alarms, one incident
 
 A hub fails and 14 sites go silent. The operator needs one line, not 17.
 
-The rule is topological: from each silent site, climb towards the core and take the last silent site found on the way. Sites with the same top belong together, along with their parents' link alarms. If two sites went silent more than 10 minutes apart, they are separate faults, even on the same branch.
+The rule is topological: from each silent site, climb towards the core and take the last silent site found on the way. Sites with the same top belong together, along with their parents' link alarms. If two sites went silent more than 15 minutes apart, they are separate faults, even on the same branch.
 
 ### The bug that only a replay finds
 
@@ -62,7 +62,7 @@ The first version passed on a settled outage and failed in the middle of one. At
 |---|---|
 | Alarms arrive out of order. A site behind the hub alarmed before the site in between | climb past sites that have not alarmed yet |
 | The top site itself may alarm late | wait 5 minutes for the storm to settle (a hold-down timer) |
-| Sites recover one by one. The last ones look like a new fault | keep sites grouped for 10 minutes after they clear |
+| Sites recover one by one. The last ones look like a new fault | keep sites grouped for 35 minutes after they clear |
 
 So test the transitions, not only the steady state. `replay()` also steps through every minute in which a site goes silent or comes back.
 
@@ -95,7 +95,7 @@ Live runs with the local 4B model, one incident of each type:
 | DHK-009-3 interference | agrees | 141 s |
 | DHK-020-2 congestion | agrees | 162 s |
 
-Four runs on incidents used throughout development are a smoke test. Part 6 measures it properly.
+Four runs on incidents used throughout development are a smoke test. [Part 6](06-evaluation.md) measures it properly.
 
 **Agreement is weaker than it looks.** Both read the same alarms, so when an alarm is lost, both can be wrong together.
 
@@ -123,7 +123,7 @@ The log is a list of events, and the state is computed by replaying it. That is 
 
 ## 7. Breaking it
 
-One lost alarm, at 13:00 in the DHK-003 power failure:
+One lost alarm, at 13:00 in the DHK-003 power failure, with the code as it was when this part was finished:
 
 | Lost alarm | Result |
 |---|---|
@@ -131,12 +131,12 @@ One lost alarm, at 13:00 in the DHK-003 power failure:
 | BATTERY_LOW at DHK-003 | one incident, **wrong cause**: fiber cut |
 | HEARTBEAT_LOST at DHK-003 (the root) | **four incidents**, all "fiber cut" |
 
-The last one would offer four splicing jobs for a power failure. The fix is a second source: DHK-003 also stops sending KPIs, and missing data does not depend on an alarm. That belongs with the harder data of part 6, where it can be measured.
+The last one would offer four splicing jobs for a power failure. The fix is a second source: DHK-003 also stops sending KPIs, and missing data does not depend on an alarm. [Part 6](06-evaluation.md) adds it, and all three cases now give one incident with the right cause.
 
 Other limits:
 
-- Two faults on one branch within 10 minutes are merged into one.
-- KPI limits are the same for every cell. Real cells need their own normal level.
+- Two faults on one branch within 15 minutes are merged into one.
+- The PRB limit is the same for every cell. (So was the interference limit, until part 6.)
 - Only four fault types are known. Anything else is not detected at all.
 
 ## Vocabulary

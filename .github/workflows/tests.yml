@@ -1,0 +1,24 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:  # a "Run workflow" button on GitHub
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python generate.py
+      - run: python generate.py --hard
+      - run: python rag.py
+      - run: python -m pytest -q
+      - run: python evaluate.py  # prints the rules' score, no model. The pass mark is in pytest

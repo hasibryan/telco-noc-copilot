@@ -30,4 +30,4 @@ python score.py baseline.py --eval  # rule-based result: 12/12
 
 **Averages hide outages.** During that outage the network's average RRC success is 99.58%, against 99.56% a week later. Down cells send no rows and `AVG` ignores what isn't there. Only the number of reporting cells, 48 of 90, shows the problem. So the KPI tool always reports how much data it had.
 
-**Rules already win at detection.** `baseline.py` finds 12 of 12 with no false alarms, because the same author wrote the faults and the rules, and faults never overlap. An LLM can't beat that, so rules will detect while the LLM investigates and explains. The data must get harder before the final evaluation.
+**Rules already win at detection.** `baseline.py` finds 12 of 12 with no false alarms, because the same author wrote the faults and the rules, and faults never overlap. An LLM can't beat that, so rules will detect while the LLM investigates and explains. [Part 6](06-evaluation.md) uses harder data: `python generate.py --hard`.

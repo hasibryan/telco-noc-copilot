@@ -72,7 +72,7 @@ What this shows:
 
 The model also explained why it rejected RB-01: no BATTERY_LOW before the link dropped.
 
-All six questions tried got the right cause, location and runbook: two fiber cuts, one each of power failure, congestion and interference, and a healthy site where it correctly chose no runbook. All come from the history half, and five were used while building, so this is still a smoke test. The real evaluation is part 6.
+All six questions tried got the right cause, location and runbook: two fiber cuts, one each of power failure, congestion and interference, and a healthy site where it correctly chose no runbook. All come from the history half, and five were used while building, so this is still a smoke test. The real evaluation is [part 6](06-evaluation.md).
 
 Two things seen in the traces:
 
