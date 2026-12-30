@@ -3,6 +3,7 @@
     python evaluate.py                # rules only, seconds
     python evaluate.py --agent        # the agent too: about an hour. Continues where it stopped
     python evaluate.py --report       # grade the saved answers again, no model needed
+    python evaluate.py --agent --seed 7    # the same on another generated network
 
 One question for each incident of the evaluation half, halfway through it, plus six about healthy
 cells. The question names a symptom and a site. For an outage that is any silent site, so the
@@ -21,6 +22,7 @@ import guardrails
 import tools as network
 from baseline import cell_fault
 from detect import RUNBOOK, detect
+from generate import generate
 
 HARD = Path(__file__).parent / "data" / "hard"
 ANSWERS = Path(__file__).parent / "evidence" / "agent_answers.jsonl"
@@ -125,7 +127,10 @@ def main(use_agent):
         network.NOW = None
         answers[q["text"]] = {"question": q["text"], "model": agent.MODEL, "seconds": round(time.time() - began),
                               "corrected": any(str(m["content"]).startswith("Your answer failed") for m in messages),
-                              "tools": [m["tool_name"] for m in messages if m["role"] == "tool"], "answer": answer}
+                              "tools": [m["tool_name"] for m in messages if m["role"] == "tool"],
+                              "errors": [m["content"] for m in messages
+                                         if m["role"] == "tool" and m["content"].startswith("Error")],
+                              "answer": answer}
         ANSWERS.parent.mkdir(exist_ok=True)
         with ANSWERS.open("a", encoding="utf-8") as f:
             f.write(json.dumps(answers[q["text"]], ensure_ascii=False) + "\n")
@@ -134,4 +139,10 @@ def main(use_agent):
 
 
 if __name__ == "__main__":
+    if "--seed" in sys.argv:
+        seed = int(sys.argv[sys.argv.index("--seed") + 1])
+        HARD = HARD.with_name(f"hard-{seed}")
+        ANSWERS = ANSWERS.with_name(f"agent_answers_seed{seed}.jsonl")
+        if not (HARD / "ground_truth.json").exists():
+            generate(HARD, seed, hard=True)
     main("--agent" in sys.argv)

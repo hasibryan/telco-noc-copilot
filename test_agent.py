@@ -175,6 +175,17 @@ def test_clock_hides_the_future(end):
     assert "MAINS_FAIL" in text and "BATTERY_LOW" not in text
 
 
+@pytest.mark.parametrize("tool", [tools.get_kpis, tools.get_alarms])
+@pytest.mark.parametrize("start", ["2026-06-20 20:28", "2026-06-20 22:00"])
+def test_window_from_now_on_says_what_to_ask_instead(tool, start):
+    """The clock cuts both ends back to now, so "end must be after start" misled the model."""
+    tools.NOW = datetime(2026, 6, 20, 20, 28)
+    with pytest.raises(ValueError, match="no data after 2026-06-20 20:28.*such as 2026-06-20 16:28"):
+        tool("DHK-021", start, "2026-06-21 20:28")
+    with pytest.raises(ValueError, match="end must be after start"):  # still said when it is true
+        tool("DHK-021", "2026-06-20 12:00", "2026-06-20 11:00")
+
+
 def test_text_hidden_in_an_alarm_is_removed(tmp_path, monkeypatch):
     copy = tmp_path / "network.db"
     shutil.copy(tools.DB, copy)
